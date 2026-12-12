@@ -1,0 +1,47 @@
+# GitHub'da derleme: Actions > Derle > Run workflow.
+# "surum" boşsa sadece derler (çıktı: çalışmanın Artifacts bölümünde K55Kontrol.zip).
+# "surum" doluysa ve main dalındaysa ayrıca o numarayla yeni sürüm (Release) yayınlar.
+name: Derle
+
+on:
+  workflow_dispatch:
+    inputs:
+      surum:
+        description: 'Yayınlanacak sürüm numarası (örn. 2.3.1). Boş bırakırsan sadece derler.'
+        required: false
+        default: ''
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  derle:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Derle ve birim testini çalıştır
+        shell: cmd
+        run: derle.cmd
+
+      - name: Paketle
+        shell: pwsh
+        run: Compress-Archive -Path bin\K55Kontrol.exe -DestinationPath K55Kontrol.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: K55Kontrol
+          path: K55Kontrol.zip
+          if-no-files-found: error
+
+      - name: Sürüm yayınla
+        if: inputs.surum != '' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SURUM: ${{ inputs.surum }}
+        run: |
+          v="${SURUM#v}"
+          gh release create "v$v" K55Kontrol.zip --title "K55 Kontrol $v" --generate-notes --target "$GITHUB_SHA"
